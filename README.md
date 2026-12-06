@@ -6,14 +6,14 @@ Chancel Studio is a live presentation app for church services and events. The Wi
 
 1. Extract the full Windows x64 ZIP.
 2. Open the extracted folder and double-click **Chancel Studio.exe**.
-3. From **Outputs**, open **Audience display**. Move the window to your projector if needed and double-click inside it for fullscreen. Open **Stage display** for current and upcoming slides, the stage countdown, and private messages.
+3. Set Windows display mode to **Extend**. Chancel opens the audience output fullscreen on the first external display when the app starts or when a display is connected. Use **Outputs → Close audience display** to stop it or **Audience display** to reopen it. If a third display is connected, **Stage display** opens there fullscreen.
 4. Select a cue and slide to put it in Preview. Press **Go live** to take it to the projector. Use **Blackout** to temporarily cover the audience output.
 
 Keep the executable and runtime files in the extracted folder. The package is unsigned. The app stores your workspace in the computer's local user profile. Use **Settings → Export workspace backup** to save or move the workspace.
 
 ## Run from source
 
-With Node.js 22 or newer, run `npm start` from the project folder, then open `http://localhost:3000`. The server requires no package installation. Open projection windows in the same browser profile and allow pop-ups for the address. The browser and desktop app each keep their own local workspace.
+With Node.js 22 or newer, run `npm start` from the project folder, then open `http://localhost:3000`. The server requires no package installation. Open projection windows in the same browser profile and allow pop-ups for the address. In supported desktop browsers, use **Outputs → Enable display detection** once to let Chancel open the audience window at the second screen’s bounds. Browser fullscreen is controlled by the browser. The browser and desktop app each keep their own local workspace.
 
 ## Prepare a service
 

@@ -55,6 +55,7 @@ let hymnBank=[], hymnLoad, hymnStatus='', songLimit=35, listenKind='scripture', 
 const cache = new Map();
 const mediaUrls = new Map();
 const outputWindows = new Map();
+let screenDetails;
 let db;
 function database() {
   return db ||= new Promise((resolve,reject)=>{
@@ -139,7 +140,7 @@ if (mode==='audience' || mode==='stage') {
   function updateTimer() {root.querySelectorAll('[data-timer]').forEach(n=>n.textContent=formatTimer(bus.timer));}
   channel.postMessage({type:'ready'});
   setInterval(updateTimer,250);
-  root.addEventListener('dblclick',()=>{if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{});});
+  if(location.protocol!=='chancel:') root.addEventListener('dblclick',()=>{if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{});});
 } else {
   channel.onmessage=({data})=>{if(data.type==='ready') channel.postMessage({type:'state',bus});};
   root.addEventListener('click',handleClick);
@@ -148,6 +149,9 @@ if (mode==='audience' || mode==='stage') {
   root.addEventListener('change',handleChange);
   document.addEventListener('keydown',handleKeys);
   render();
+  if(!window.chancelOutputs&&typeof window.getScreenDetails==='function') {
+    navigator.permissions?.query({name:'window-management'}).then(permission=>{if(permission.state==='granted') detectScreens(false);}).catch(()=>{});
+  }
   setInterval(()=>{
     const clock=document.querySelector('#clock');
     if(clock) clock.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
@@ -236,7 +240,10 @@ function modalView() {
   let title='', body='';
   if(modal==='outputs') {
     title='Projection outputs';
-    body=`<p>Open an output, move it to the connected display, then double-click the output to go fullscreen.</p><div class="dialog-stack">${button('output:audience','Audience display','monitor','control')}${button('output:stage','Stage display','monitor','control')}${button('clear','Clear audience output','square','control')}</div>`;
+    const native=Boolean(window.chancelOutputs);
+    const canDetect=typeof window.getScreenDetails==='function';
+    const help=native?'With Windows set to Extend, the audience display opens fullscreen on the first external monitor. A third display can show the stage view.':screenDetails?'The audience window opens at the bounds of the first external display. Browser chrome and fullscreen depend on your browser.':'Enable display detection in a supported desktop browser to position the audience window automatically. You can double-click the output for browser fullscreen.';
+    body=`<p>${help}</p><div class="dialog-stack">${!native&&canDetect&&!screenDetails?button('detect-screens','Enable display detection','monitor','control'):''}${button('output:audience','Audience display','monitor','control')}${button('output:stage','Stage display','monitor','control')}${button('close-output:audience','Close audience display','x','control')}${button('clear','Clear audience output','square','control')}</div>`;
   } else if(modal==='add') {
     title='Add cue';
     body=`<div class="dialog-stack">${button('modal:new','Create presentation','layers','control')}${button('nav:bible','Find scripture','book','control')}${button('nav:songs','Choose a song','music','control')}${button('nav:media','Choose media','image','control')}</div>`;
@@ -359,16 +366,52 @@ function take() {
   bus.black=false;
   publish();
 }
-function openOutput(target) {
+async function detectScreens(report=true) {
+  try {
+    screenDetails=await window.getScreenDetails();
+    if(modal==='outputs') render();
+  } catch {
+    if(report) toast('Display detection needs browser permission. You can still open the output manually.');
+  }
+}
+function browserDisplay(target) {
+  const current=screenDetails?.currentScreen;
+  const external=screenDetails?.screens.filter(display=>display!==current)||[];
+  return external[target==='audience'?0:1];
+}
+async function openOutput(target) {
+  if(window.chancelOutputs) {
+    try {
+      if(!await window.chancelOutputs.open(target)) throw new Error('The projection display could not open.');
+      modal='';render();
+    } catch(error) {toast(error.message);}
+    return;
+  }
+  const display=browserDisplay(target);
+  const bounds=display?`left=${display.availLeft},top=${display.availTop},width=${display.availWidth},height=${display.availHeight}`:'width=960,height=540';
   const known=outputWindows.get(target);
-  const win=known&&!known.closed?known:window.open('/?output='+target,'chancel-'+target,'popup,width=960,height=540');
+  const win=known&&!known.closed?known:window.open('/?output='+target,'chancel-'+target,'popup,'+bounds);
   if(!win) toast('Allow pop-ups to open the projection display.');
   else {
     outputWindows.set(target,win);
+    if(display&&win===known) {
+      win.moveTo(display.availLeft,display.availTop);
+      win.resizeTo(display.availWidth,display.availHeight);
+    }
     win.focus();
     channel.postMessage({type:'state',bus});
     modal='';render();
   }
+}
+async function closeOutput(target) {
+  if(window.chancelOutputs) {
+    try {await window.chancelOutputs.close(target);}
+    catch(error) {toast(error.message);return;}
+  } else {
+    outputWindows.get(target)?.close();
+    outputWindows.delete(target);
+  }
+  setModal('');
 }
 function chooseFile(accept,multiple,callback) {
   const fileInput=document.createElement('input');
@@ -586,6 +629,8 @@ function handleClick(event) {
     case 'black': bus.black=!bus.black;publish();break;
     case 'clear': bus.slide=null;bus.next=null;bus.black=false;liveKey='';modal='';publish();break;
     case 'output': openOutput(key);break;
+    case 'close-output': closeOutput(key);break;
+    case 'detect-screens': detectScreens();break;
     case 'theme': if(preview()&&current()?.type!=='media') applyBackground('theme',key); else toast('Select a scripture, song, or presentation slide first.');break;
     case 'media-background': if(model.media[number]) applyBackground('media',model.media[number].id);break;
     case 'preview-verse':
