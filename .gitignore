@@ -1,0 +1,9 @@
+/dist/
+/downloads/
+/generated_images/
+/library-files/
+/scratch/
+/shared/
+/node_modules/
+/.vercel/
+.env*
